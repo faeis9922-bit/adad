@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin Dashboard - กลางrs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-gray-100 font-['Kanit']">
+
+    <div class="flex min-h-screen">
+        <aside class="w-64 bg-slate-900 text-white p-6 hidden md:block">
+            <h1 class="text-2xl font-bold text-blue-400 mb-8">Admin RS</h1>
+            <nav class="space-y-4">
+                <p class="text-xs text-gray-500 uppercase">จัดการระบบ</p>
+                <a href="#" class="block hover:text-blue-400">👤 จัดการผู้ใช้งาน</a>
+                <a href="#" class="block hover:text-blue-400">🎁 จัดการกิจกรรม</a>
+                <a href="#" class="block hover:text-blue-400">📢 ประกาศ & ลิงก์</a>
+            </nav>
+        </aside>
+
+        <main class="flex-1 p-8">
+            <h2 class="text-3xl font-bold mb-8">แผงควบคุมแอดมิน</h2>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                
+                <section class="bg-white p-6 rounded-3xl shadow-sm">
+                    <h3 class="text-xl font-bold mb-4">จัดการผู้ใช้งาน</h3>
+                    <div class="flex gap-2 mb-6">
+                        <input type="text" id="searchEmail" placeholder="ใส่อีเมลลูกค้า..." class="flex-1 p-2 border rounded-lg">
+                        <button onclick="searchUser()" class="bg-blue-600 text-white px-4 rounded-lg">ค้นหา</button>
+                    </div>
+
+                    <div id="userInfo" class="hidden space-y-4 p-4 border rounded-2xl bg-gray-50">
+                        <div class="flex justify-between">
+                            <span id="uEmail" class="font-bold text-blue-600"></span>
+                            <span class="text-xs text-gray-400">UID: <span id="uUid"></span></span>
+                        </div>
+                        <p>เงินในบัญชี: <span id="uBalance" class="font-bold text-green-600">0</span> บาท</p>
+                        <p>รอบการกลาง: <span id="uCount" class="font-bold">0</span> ครั้ง</p>
+                        <hr>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="number" id="amt" placeholder="จำนวนเงิน" class="p-2 border rounded-lg">
+                            <button onclick="adjustBalance(true)" class="bg-green-500 text-white rounded-lg">+ เพิ่มเงิน</button>
+                            <button onclick="adjustBalance(false)" class="bg-red-500 text-white rounded-lg col-start-2">- หักเงิน</button>
+                        </div>
+                        <button onclick="addMiddlemanCount()" class="w-full bg-orange-500 text-white p-3 rounded-lg font-bold">
+                            + เพิ่มการใช้งานกลาง (1 รอบ)
+                        </button>
+                    </div>
+                </section>
+
+                <div class="space-y-8">
+                    <section class="bg-white p-6 rounded-3xl shadow-sm">
+                        <h3 class="text-xl font-bold mb-4">สร้างกิจกรรมใหม่</h3>
+                        <div class="space-y-3">
+                            <input type="text" id="actName" placeholder="ชื่อกิจกรรม (เช่น ครบ 10 รอบ)" class="w-full p-2 border rounded-lg">
+                            <div class="flex gap-2">
+                                <input type="number" id="actTarget" placeholder="เป้าหมาย (รอบ)" class="w-1/2 p-2 border rounded-lg">
+                                <input type="number" id="actReward" placeholder="รางวัล (บาท)" class="w-1/2 p-2 border rounded-lg">
+                            </div>
+                            <button onclick="addActivity()" class="w-full bg-blue-600 text-white p-2 rounded-lg">สร้างกิจกรรม</button>
+                        </div>
+                    </section>
+
+                    <section class="bg-white p-6 rounded-3xl shadow-sm">
+                        <h3 class="text-xl font-bold mb-4">ประกาศและตั้งค่า</h3>
+                        <div class="space-y-3">
+                            <input type="text" id="sysAnnounce" placeholder="ข้อความประกาศ" class="w-full p-2 border rounded-lg">
+                            <input type="text" id="sysFb" placeholder="ลิงก์ Facebook" class="w-full p-2 border rounded-lg">
+                            <button onclick="saveSettings()" class="w-full bg-slate-800 text-white p-2 rounded-lg">อัปเดตระบบ</button>
+                        </div>
+                    </section>
+                </div>
+
+            </div>
+
+            <section class="mt-8 bg-white p-6 rounded-3xl shadow-sm">
+                <h3 class="text-xl font-bold mb-4">กิจกรรมที่เปิดอยู่</h3>
+                <div id="adminActList" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const firebaseConfig = { /* ใช้ Config เดียวกันกับหน้าผู้ใช้ */ };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let currentTargetUid = "";
+
+        async function searchUser() {
+            const email = document.getElementById('searchEmail').value;
+            const snap = await db.collection("users").where("email", "==", email).get();
+            if (snap.empty) return alert("ไม่พบผู้ใช้งาน");
+            
+            const user = snap.docs[0];
+            currentTargetUid = user.id;
+            const data = user.data();
+            
+            document.getElementById('userInfo').classList.remove('hidden');
+            document.getElementById('uEmail').innerText = data.email;
+            document.getElementById('uUid').innerText = user.id;
+            document.getElementById('uBalance').innerText = data.balance.toLocaleString();
+            document.getElementById('uCount').innerText = data.transCount;
+        }
+
+        async function adjustBalance(isPlus) {
+            const amt = parseFloat(document.getElementById('amt').value);
+            if(!amt) return;
+            const finalAmt = isPlus ? amt : -amt;
+
+            await db.collection("users").doc(currentTargetUid).update({
+                balance: firebase.firestore.FieldValue.increment(finalAmt)
+            });
+
+            await db.collection("history").add({
+                uid: currentTargetUid,
+                type: "แอดมินปรับยอดเงิน",
+                amount: finalAmt,
+                date: new Date()
+            });
+            alert("ดำเนินการสำเร็จ");
+            searchUser();
+        }
+
+        async function addMiddlemanCount() {
+            const userRef = db.collection("users").doc(currentTargetUid);
+            await userRef.update({
+                transCount: firebase.firestore.FieldValue.increment(1)
+            });
+
+            // ตรวจสอบกิจกรรมอัตโนมัติ
+            const userDoc = await userRef.get();
+            const userData = userDoc.data();
+            const currentCount = userData.transCount;
+
+            const acts = await db.collection("activities").where("status", "==", "active").get();
+            acts.forEach(async (doc) => {
+                const act = doc.data();
+                if (currentCount === act.target) {
+                    await userRef.update({
+                        balance: firebase.firestore.FieldValue.increment(act.reward)
+                    });
+                    await db.collection("history").add({
+                        uid: currentTargetUid,
+                        type: `สำเร็จกิจกรรม: ${act.name}`,
+                        amount: act.reward,
+                        date: new Date()
+                    });
+                    alert(`ยินดีด้วย! ผู้ใช้ทำกิจกรรม "${act.name}" สำเร็จและได้รับเงินรางวัลแล้ว`);
+                }
+            });
+
+            searchUser();
+        }
+
+        async function addActivity() {
+            const name = document.getElementById('actName').value;
+            const target = parseInt(document.getElementById('actTarget').value);
+            const reward = parseInt(document.getElementById('actReward').value);
+            await db.collection("activities").add({
+                name, target, reward, status: "active", date: new Date()
+            });
+            alert("สร้างสำเร็จ");
+            loadAdminActs();
+        }
+
+        async function loadAdminActs() {
+            const snap = await db.collection("activities").get();
+            let html = '';
+            snap.forEach(doc => {
+                const a = doc.data();
+                html += `
+                    <div class="p-4 border rounded-xl bg-gray-50">
+                        <p class="font-bold">${a.name}</p>
+                        <p class="text-sm">เป้าหมาย: ${a.target} | รางวัล: ${a.reward}</p>
+                        <p class="text-xs ${a.status === 'active' ? 'text-green-500' : 'text-red-500'}">${a.status}</p>
+                        <button onclick="toggleAct('${doc.id}', '${a.status === 'active' ? 'inactive' : 'active'}')" class="mt-2 text-xs bg-slate-200 p-1 rounded">สลับสถานะ/ยกเลิก</button>
+                    </div>
+                `;
+            });
+            document.getElementById('adminActList').innerHTML = html;
+        }
+
+        async function toggleAct(id, status) {
+            await db.collection("activities").doc(id).update({ status });
+            loadAdminActs();
+        }
+
+        async function saveSettings() {
+            await db.collection("settings").doc("main").set({
+                announce: document.getElementById('sysAnnounce').value,
+                fbLink: document.getElementById('sysFb').value
+            });
+            alert("บันทึกการตั้งค่าแล้ว");
+        }
+
+        loadAdminActs();
+    </script>
+</body>
+</html>
